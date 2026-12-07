@@ -1,0 +1,2 @@
+const password = "Admin@12345";
+console.log("Password:", password);
