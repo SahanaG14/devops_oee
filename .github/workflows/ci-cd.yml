@@ -40,6 +40,9 @@ jobs:
 
       - name: Scan for Vulnerabilities and Secrets
         uses: aquasecurity/trivy-action@v0.36.0
+
+      - name: Additional Checkout Step
+        uses: actions/checkout@main
         with:
           scan-type: fs
           scan-ref: .
