@@ -3,6 +3,8 @@ name: Secure CI-CD Pipeline
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -39,7 +41,7 @@ jobs:
       - name: Verify DeepSource analysis of this commit
         env:
           DEEPSOURCE_TOKEN: ${{ secrets.DEEPSOURCE_TOKEN }}
-          CI_COMMIT_SHA: ${{ github.sha }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           python3 - <<'PY'
           import json
@@ -98,6 +100,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Verify Render read-only API access
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: python3 .github/scripts/render_deploy.py --verify-only
       - name: Semgrep CI
         env:
           SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
@@ -108,6 +114,14 @@ jobs:
           result=$?
           set -e
           python -c 'import json,os; p="/tmp/semgrep-results.json"; print("Semgrep findings:", len(json.load(open(p)).get("results", [])) if os.path.exists(p) else "unavailable")'
+          exit "$result"
+      - name: Block hardcoded credentials
+        run: |
+          set +e
+          semgrep scan --config .semgrep/hardcoded-credentials.yml --error --json --output /tmp/credential-scan.json security .
+          result=$?
+          set -e
+          python -c 'import json,os; p="/tmp/credential-scan.json"; print("Hardcoded credential findings:", len(json.load(open(p)).get("results", [])) if os.path.isfile(p) else "unavailable")'
           exit "$result"
       - name: Trivy vulnerability and secret scan
         if: ${{ !cancelled() }}
@@ -122,6 +136,7 @@ jobs:
           output: /tmp/trivy-results.json
 
   render:
+    if: ${{ github.ref == 'refs/heads/main' }}
     name: Render_Deployment
     needs: security
     runs-on: ubuntu-latest
@@ -130,29 +145,9 @@ jobs:
       url: https://devops-oee.onrender.com
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy and verify the exact commit
+      - name: Trigger and verify Render deployment
         env:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           CI_COMMIT_SHA: ${{ github.sha }}
-        run: |
-          python3 - <<'PY'
-          import json, os, sys, urllib.parse, urllib.request
-          hook = os.environ.get('RENDER_DEPLOY_HOOK')
-          commit = os.environ.get('CI_COMMIT_SHA')
-          if not hook or not commit:
-              sys.exit('Render deploy hook or commit is unavailable.')
-          parts = urllib.parse.urlsplit(hook)
-          if parts.scheme != 'https' or parts.hostname != 'api.render.com' or not parts.path.startswith('/deploy/srv-'):
-              sys.exit('Unexpected Render hook format; deploy not started.')
-          query = [(k,v) for k,v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if k != 'ref']
-          url = urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(query + [('ref', commit)]), ''))
-          try:
-              with urllib.request.urlopen(urllib.request.Request(url, data=b'', method='POST'), timeout=30) as response:
-                  result = json.load(response)
-                  deploy_id = (result.get('deploy') or {}).get('id')
-                  if not deploy_id:
-                      sys.exit('Render did not return a deploy identifier; deployment is unverified.')
-                  print('Render accepted deployment:', deploy_id)
-          except Exception as error:
-              sys.exit('Render hook request failed: ' + type(error).__name__)
-          PY
+        run: python3 .github/scripts/render_deploy.py
