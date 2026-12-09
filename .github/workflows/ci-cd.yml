@@ -69,6 +69,8 @@ jobs:
               try:
                   with urllib.request.urlopen(request, timeout=30) as response:
                       result = json.load(response)
+              except urllib.error.HTTPError as error:
+                  sys.exit('DeepSource request failed with HTTP status ' + str(error.code))
               except Exception as error:
                   sys.exit('DeepSource request failed: ' + type(error).__name__)
               if result.get('errors'):
