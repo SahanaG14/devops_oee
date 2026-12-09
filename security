@@ -1,2 +1,1 @@
-const password = "Admin@12345";
-console.log("Password:", password);
+const password = process.env.SECURITY_PASSWORD;
