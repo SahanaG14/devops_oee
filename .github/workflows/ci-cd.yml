@@ -2,7 +2,7 @@ name: Secure CI-CD Pipeline
 
 on:
   push:
-    branches: [main]
+    branches: [main, security-gate-test]
   workflow_dispatch:
 
 permissions:
@@ -109,6 +109,14 @@ jobs:
           set -e
           python -c 'import json,os; p="/tmp/semgrep-results.json"; print("Semgrep findings:", len(json.load(open(p)).get("results", [])) if os.path.exists(p) else "unavailable")'
           exit "$result"
+      - name: Check for hardcoded passwords
+        run: |
+          set +e
+          semgrep scan --config .semgrep/password-test.yml --error --json --output /tmp/password-scan.json security
+          result=$?
+          set -e
+          python -c 'import json; p="/tmp/password-scan.json"; print("Hardcoded-password findings:", len(json.load(open(p)).get("results", [])))'
+          exit "$result"
       - name: Trivy vulnerability and secret scan
         if: ${{ !cancelled() }}
         uses: aquasecurity/trivy-action@v0.36.0
@@ -122,6 +130,7 @@ jobs:
           output: /tmp/trivy-results.json
 
   render:
+    if: ${{ github.ref == 'refs/heads/main' }}
     name: Render_Deployment
     needs: security
     runs-on: ubuntu-latest
