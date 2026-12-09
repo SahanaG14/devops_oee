@@ -64,13 +64,13 @@ jobs:
           while time.monotonic() < deadline:
               request = urllib.request.Request(
                   'https://api.deepsource.com/graphql/', data=payload,
-                  headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+                  headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'curl/8.0'},
               )
               try:
                   with urllib.request.urlopen(request, timeout=30) as response:
                       result = json.load(response)
               except urllib.error.HTTPError as error:
-                  sys.exit('DeepSource request failed with HTTP status ' + str(error.code))
+                  sys.exit('DeepSource request failed with HTTP status ' + str(error.code) + '; server=' + str(error.headers.get('Server', 'unknown')) + '; mitigation=' + str(error.headers.get('cf-mitigated', 'none')))
               except Exception as error:
                   sys.exit('DeepSource request failed: ' + type(error).__name__)
               if result.get('errors'):
