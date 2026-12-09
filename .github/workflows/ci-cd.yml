@@ -62,7 +62,9 @@ jobs:
             }
           }'''
           payload = json.dumps({'query': query, 'variables': {'commit': commit}}).encode()
-          deadline = time.monotonic() + 900
+          deadline = time.monotonic() + 1500
+          last_state = 'analysis not yet available'
+          print('Waiting for DeepSource analysis of commit:', commit, flush=True)
           while time.monotonic() < deadline:
               request = urllib.request.Request(
                   'https://api.deepsource.com/graphql/', data=payload,
@@ -72,23 +74,38 @@ jobs:
                   with urllib.request.urlopen(request, timeout=30) as response:
                       result = json.load(response)
               except urllib.error.HTTPError as error:
-                  sys.exit('DeepSource request failed with HTTP status ' + str(error.code) + '; server=' + str(error.headers.get('Server', 'unknown')) + '; mitigation=' + str(error.headers.get('cf-mitigated', 'none')))
+                  if error.code not in (429, 500, 502, 503, 504):
+                      sys.exit('DeepSource API request failed with HTTP status ' + str(error.code))
+                  last_state = 'transient HTTP ' + str(error.code)
+              except (urllib.error.URLError, TimeoutError) as error:
+                  last_state = 'temporary network error: ' + type(error).__name__
               except Exception as error:
-                  sys.exit('DeepSource request failed: ' + type(error).__name__)
-              if result.get('errors'):
-                  sys.exit('DeepSource returned a GraphQL or authentication error.')
-              run = (result.get('data') or {}).get('run')
-              if not run or run.get('status') in ('PENDING', 'READY'):
-                  print('Waiting for DeepSource analysis of the pipeline commit.', flush=True)
-                  time.sleep(20)
-                  continue
-              repository = (run.get('repository') or {}).get('vcsUrl', '').rstrip('/').lower()
-              if run.get('commitOid') != commit or repository.removesuffix('.git') != 'https://github.com/sahanag14/devops_oee':
-                  sys.exit('DeepSource analysis does not match the expected repository and commit.')
-              print('DeepSource analysis status:', run.get('status'))
-              print('Issues introduced:', (run.get('summary') or {}).get('occurrencesIntroduced'))
-              sys.exit(0 if run.get('status') == 'SUCCESS' else 1)
-          sys.exit('DeepSource analysis did not complete before the timeout.')
+                  sys.exit('DeepSource API response could not be read: ' + type(error).__name__)
+              else:
+                  if result.get('errors'):
+                      messages = ' '.join(str(e.get('message', '')) for e in result['errors'] if isinstance(e, dict)).lower()
+                      if any(term in messages for term in ('unauthenticated', 'unauthorized', 'forbidden', 'permission denied', 'invalid token')):
+                          sys.exit('DeepSource API reported an authentication or permission error.')
+                      last_state = 'analysis unavailable or GraphQL error'
+                  else:
+                      run = (result.get('data') or {}).get('run')
+                      if run:
+                          repository = (run.get('repository') or {}).get('vcsUrl', '').rstrip('/').lower()
+                          if run.get('commitOid') != commit or repository.removesuffix('.git') != 'https://github.com/sahanag14/devops_oee':
+                              sys.exit('DeepSource analysis does not match the expected repository and commit.')
+                          status = run.get('status')
+                          if status == 'SUCCESS':
+                              print('DeepSource analysis status: SUCCESS')
+                              print('Issues introduced:', (run.get('summary') or {}).get('occurrencesIntroduced'))
+                              sys.exit(0)
+                          if status not in ('PENDING', 'READY'):
+                              sys.exit('DeepSource analysis failed or ended without success: ' + str(status))
+                          last_state = 'analysis status ' + status
+                      else:
+                          last_state = 'analysis not yet available'
+              print('Waiting for matching DeepSource analysis:', last_state, flush=True)
+              time.sleep(min(20, max(0, deadline - time.monotonic())))
+          sys.exit('Timed out after 25 minutes waiting for DeepSource analysis of commit ' + commit + '; last state: ' + last_state)
           PY
 
   security:
