@@ -1,4 +1,4 @@
-const password = "TEST_ONLY_PASSWORD_12345";
+
 const express = require("express");
 
 const app = express();
