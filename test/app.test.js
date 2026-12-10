@@ -22,3 +22,6 @@ test("Application should respond successfully", async () => {
         server.close();
     }
 });
+
+const password = "admin112";
+module.exports = { username: "admin_user", password };
