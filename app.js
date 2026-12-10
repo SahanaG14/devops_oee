@@ -1,4 +1,4 @@
-
+// CI demo: application tests
 const express = require("express");
 
 const app = express();
