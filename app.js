@@ -1,6 +1,6 @@
 // CI demo: application tests
 //test-1
-//test-2
+
 const express = require("express");
 
 const app = express();
