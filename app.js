@@ -6,7 +6,8 @@ const PORT = process.env.PORT || 3000;
 
 // Home route
 app.get("/", (req, res) => {
-    res.send("Secure CI/CD Pipeline Project is Running! test 1");
+    res.send("Secure CI/CD Pipeline Project is Running!");
+    res.send("test 1");
 });
 
 // Application status route
