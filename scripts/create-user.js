@@ -11,6 +11,6 @@ async function main() {
   const repository = await openStorage(directory);
   const created = await repository.createUser({ _id: crypto.randomUUID(), username, role, passwordHash: await bcrypt.hash(secret, 12), createdAt: new Date().toISOString() });
   if (!created) throw new Error('Username already exists; no account was changed.');
-  console.log('Account created:', username, `(${role})`);
+  process.stdout.write(`Account created: ${username} (${role})\n`);
 }
 main().catch((error) => { console.error('Account creation failed. Check account settings and storage permissions:', error.name); process.exitCode = 1; });

@@ -19,7 +19,7 @@ async function start(createApp) {
   }
   const store = new FileSessionStore(directory);
   const app = createApp({ repository, sessionStore: store, sessionSecret, production: process.env.NODE_ENV === 'production' });
-  const server = app.listen(process.env.PORT || 3000, () => console.log('DeskFlow is listening'));
+  const server = app.listen(process.env.PORT || 3000, () => process.stdout.write('DeskFlow is listening\n'));
   const stop = () => server.close(() => { process.exit(0); });
   process.once('SIGTERM', stop); process.once('SIGINT', stop);
 }

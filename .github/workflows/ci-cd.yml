@@ -38,75 +38,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Verify DeepSource analysis of this commit
         env:
           DEEPSOURCE_TOKEN: ${{ secrets.DEEPSOURCE_TOKEN }}
           CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-          import time
-          import urllib.request
-          
-          token = os.environ.get('DEEPSOURCE_TOKEN')
-          commit = os.environ.get('CI_COMMIT_SHA')
-          if not token or not commit:
-              sys.exit('DeepSource token or commit is unavailable.')
-          
-          query = '''query($commit: String!) {
-            run(commitOid: $commit) {
-              commitOid status repository { vcsUrl }
-              summary { occurrencesIntroduced }
-            }
-          }'''
-          payload = json.dumps({'query': query, 'variables': {'commit': commit}}).encode()
-          deadline = time.monotonic() + 1500
-          last_state = 'analysis not yet available'
-          print('Waiting for DeepSource analysis of commit:', commit, flush=True)
-          while time.monotonic() < deadline:
-              request = urllib.request.Request(
-                  'https://api.deepsource.com/graphql/', data=payload,
-                  headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'curl/8.0'},
-              )
-              try:
-                  with urllib.request.urlopen(request, timeout=30) as response:
-                      result = json.load(response)
-              except urllib.error.HTTPError as error:
-                  if error.code not in (429, 500, 502, 503, 504):
-                      sys.exit('DeepSource API request failed with HTTP status ' + str(error.code))
-                  last_state = 'transient HTTP ' + str(error.code)
-              except (urllib.error.URLError, TimeoutError) as error:
-                  last_state = 'temporary network error: ' + type(error).__name__
-              except Exception as error:
-                  sys.exit('DeepSource API response could not be read: ' + type(error).__name__)
-              else:
-                  if result.get('errors'):
-                      messages = ' '.join(str(e.get('message', '')) for e in result['errors'] if isinstance(e, dict)).lower()
-                      if any(term in messages for term in ('unauthenticated', 'unauthorized', 'forbidden', 'permission denied', 'invalid token')):
-                          sys.exit('DeepSource API reported an authentication or permission error.')
-                      last_state = 'analysis unavailable or GraphQL error'
-                  else:
-                      run = (result.get('data') or {}).get('run')
-                      if run:
-                          repository = (run.get('repository') or {}).get('vcsUrl', '').rstrip('/').lower()
-                          if run.get('commitOid') != commit or repository.removesuffix('.git') != 'https://github.com/sahanag14/devops_oee':
-                              sys.exit('DeepSource analysis does not match the expected repository and commit.')
-                          status = run.get('status')
-                          if status == 'SUCCESS':
-                              print('DeepSource analysis status: SUCCESS')
-                              print('Issues introduced:', (run.get('summary') or {}).get('occurrencesIntroduced'))
-                              sys.exit(0)
-                          if status not in ('PENDING', 'READY'):
-                              sys.exit('DeepSource analysis failed or ended without success: ' + str(status))
-                          last_state = 'analysis status ' + status
-                      else:
-                          last_state = 'analysis not yet available'
-              print('Waiting for matching DeepSource analysis:', last_state, flush=True)
-              time.sleep(min(20, max(0, deadline - time.monotonic())))
-          sys.exit('Timed out after 25 minutes waiting for DeepSource analysis of commit ' + commit + '; last state: ' + last_state)
-          PY
+        run: node .github/scripts/deepsource.js
 
   security:
     name: Semgrep_Security
@@ -117,10 +56,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Verify Render read-only API access
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-        run: python3 .github/scripts/render_deploy.py --verify-only
+        run: node .github/scripts/render_deploy.js --verify-only
       - name: Semgrep CI
         env:
           SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
@@ -130,7 +72,7 @@ jobs:
           semgrep ci --no-suppress-errors --json --output /tmp/semgrep-results.json
           result=$?
           set -e
-          python -c 'import json,os; p="/tmp/semgrep-results.json"; print("Semgrep findings:", len(json.load(open(p)).get("results", [])) if os.path.exists(p) else "unavailable")'
+          node -e 'const fs=require("fs"); const p="/tmp/semgrep-results.json"; console.log("Semgrep findings:", fs.existsSync(p) ? (JSON.parse(fs.readFileSync(p)).results || []).length : "unavailable")'
           exit "$result"
       - name: Block hardcoded credentials
         run: |
@@ -138,7 +80,7 @@ jobs:
           semgrep scan --config .semgrep/hardcoded-credentials.yml --error --json --output /tmp/credential-scan.json security .
           result=$?
           set -e
-          python -c 'import json,os; p="/tmp/credential-scan.json"; print("Hardcoded credential findings:", len(json.load(open(p)).get("results", [])) if os.path.isfile(p) else "unavailable")'
+          node -e 'const fs=require("fs"); const p="/tmp/credential-scan.json"; console.log("Hardcoded credential findings:", fs.existsSync(p) ? (JSON.parse(fs.readFileSync(p)).results || []).length : "unavailable")'
           exit "$result"
       - name: Trivy vulnerability and secret scan
         if: ${{ !cancelled() }}
@@ -162,9 +104,12 @@ jobs:
       url: https://devops-oee.onrender.com
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Trigger and verify Render deployment
         env:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           CI_COMMIT_SHA: ${{ github.sha }}
-        run: python3 .github/scripts/render_deploy.py
+        run: node .github/scripts/render_deploy.js
