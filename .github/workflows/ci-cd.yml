@@ -51,7 +51,6 @@ jobs:
     name: Semgrep_Security
     needs: deepsource
     runs-on: ubuntu-latest
-    container: semgrep/semgrep:latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,18 +68,23 @@ jobs:
         run: |
           test -n "$SEMGREP_APP_TOKEN"
           set +e
-          semgrep ci --no-suppress-errors --json --output /tmp/semgrep-results.json
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -v "$RUNNER_TEMP:/results" -v "$GITHUB_EVENT_PATH:/github/event.json:ro" -w /src \
+            -e SEMGREP_APP_TOKEN -e GITHUB_ACTIONS -e GITHUB_EVENT_NAME -e GITHUB_REPOSITORY -e GITHUB_SHA -e GITHUB_REF \
+            -e GITHUB_HEAD_REF -e GITHUB_BASE_REF -e GITHUB_SERVER_URL -e GITHUB_RUN_ID -e CI \
+            -e GITHUB_WORKSPACE=/src -e GITHUB_EVENT_PATH=/github/event.json --entrypoint sh semgrep/semgrep:latest \
+            -c 'git config --global --add safe.directory /src && exec semgrep ci --no-suppress-errors --json --output /results/semgrep-results.json'
           result=$?
           set -e
-          node -e 'const fs=require("fs"); const p="/tmp/semgrep-results.json"; console.log("Semgrep findings:", fs.existsSync(p) ? (JSON.parse(fs.readFileSync(p)).results || []).length : "unavailable")'
+          node -e 'const fs=require("fs"); const p=process.env.RUNNER_TEMP+"/semgrep-results.json"; console.log("Semgrep findings:", fs.existsSync(p) ? (JSON.parse(fs.readFileSync(p)).results || []).length : "unavailable")'
           exit "$result"
       - name: Block hardcoded credentials
         run: |
           set +e
-          semgrep scan --config .semgrep/hardcoded-credentials.yml --error --json --output /tmp/credential-scan.json security .
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -v "$RUNNER_TEMP:/results" -w /src --entrypoint sh semgrep/semgrep:latest \
+            -c 'git config --global --add safe.directory /src && exec semgrep scan --config .semgrep/hardcoded-credentials.yml --error --json --output /results/credential-scan.json security .'
           result=$?
           set -e
-          node -e 'const fs=require("fs"); const p="/tmp/credential-scan.json"; console.log("Hardcoded credential findings:", fs.existsSync(p) ? (JSON.parse(fs.readFileSync(p)).results || []).length : "unavailable")'
+          node -e 'const fs=require("fs"); const p=process.env.RUNNER_TEMP+"/credential-scan.json"; console.log("Hardcoded credential findings:", fs.existsSync(p) ? (JSON.parse(fs.readFileSync(p)).results || []).length : "unavailable")'
           exit "$result"
       - name: Trivy vulnerability and secret scan
         if: ${{ !cancelled() }}
