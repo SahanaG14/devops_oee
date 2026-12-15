@@ -105,6 +105,6 @@ function createApp({ repository, sessionStore, sessionSecret, production = false
 }
 if (require.main === module) {
   const { start } = require('./src/start');
-  start(createApp).catch((error) => { console.error('Startup failed. Check the database connection and environment configuration:', error.name); process.exitCode = 1; });
+  start(createApp).catch((error) => { console.error('Startup failed. Check storage permissions and environment configuration:', error.name); process.exitCode = 1; });
 }
 module.exports = { createApp };
