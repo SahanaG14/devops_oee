@@ -8,7 +8,7 @@ test('DeepSource accepts only successful analysis for the exact repository and c
   const commit = 'a'.repeat(40);
   const run = { commitOid: commit, status: 'SUCCESS', repository: { vcsUrl: 'https://github.com/SahanaG14/devops_oee' }, summary: { occurrencesIntroduced: 0 } };
   const fake = value => () => ({ ok: true, json: () => ({ data: { run: value } }) });
-  const options = { token: crypto.randomBytes(16).toString('hex'), commit, delay: () => Promise.resolve(), log: message => void message };
+  const options = { token: crypto.randomBytes(16).toString('hex'), commit, delay: () => Promise.resolve(), log: message => Boolean(message) };
   await waitForAnalysis({ ...options, fetcher: fake(run) });
   await assert.rejects(waitForAnalysis({ ...options, fetcher: fake({ ...run, commitOid: 'b'.repeat(40) }) }), /does not match/);
   await assert.rejects(waitForAnalysis({ ...options, fetcher: fake({ ...run, status: 'FAILURE' }) }), /analysis failed/);
@@ -28,7 +28,7 @@ test('Render submits one hook and waits for the matching live deployment', async
     if (options.method === 'POST') return { status: 200, text: () => 'accepted' };
     return { status: 200 };
   };
-  await deploy({ key: crypto.randomBytes(20).toString('hex'), hook: 'https://api.render.com/deploy/srv-dcbcj8flk1mc73d3hfdg?key=example', commit, fetcher, delay: () => Promise.resolve(), log: message => void message });
+  await deploy({ key: crypto.randomBytes(20).toString('hex'), hook: 'https://api.render.com/deploy/srv-dcbcj8flk1mc73d3hfdg?key=example', commit, fetcher, delay: () => Promise.resolve(), log: message => Boolean(message) });
   assert.equal(calls.filter(call => call.method === 'POST').length, 1);
   assert.match(calls.find(call => call.method === 'POST').url, /ref=a{40}/);
   assert.ok(calls.some(call => call.url === 'https://devops-oee.onrender.com/'));
@@ -37,13 +37,13 @@ test('Render submits one hook and waits for the matching live deployment', async
 test('Render verify-only performs no deployment', async () => {
   const calls = [];
   const fetcher = url => { calls.push(String(url)); return { ok: true, json: () => String(url).includes('/deploys?') ? [] : { id: 'srv-dcbcj8flk1mc73d3hfdg' } }; };
-  await deploy({ key: crypto.randomBytes(20).toString('hex'), verifyOnly: true, fetcher, log: message => void message });
+  await deploy({ key: crypto.randomBytes(20).toString('hex'), verifyOnly: true, fetcher, log: message => Boolean(message) });
   assert.equal(calls.length, 2);
 });
 
 test('Render rejects an unexpected hook before sending a request', async () => {
   const calls = [];
   const fetcher = url => { calls.push(String(url)); return { ok: true, json: () => String(url).includes('/deploys?') ? [] : { id: 'srv-dcbcj8flk1mc73d3hfdg' } }; };
-  await assert.rejects(deploy({ key: crypto.randomBytes(20).toString('hex'), hook: 'https://example.com/untrusted', commit: 'a'.repeat(40), fetcher, log: message => void message }), /Invalid deployment input/);
+  await assert.rejects(deploy({ key: crypto.randomBytes(20).toString('hex'), hook: 'https://example.com/untrusted', commit: 'a'.repeat(40), fetcher, log: message => Boolean(message) }), /Invalid deployment input/);
   assert.equal(calls.length, 2);
 });

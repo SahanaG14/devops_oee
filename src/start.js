@@ -2,12 +2,14 @@ const path = require('node:path');
 const nodeCrypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { openStorage, FileSessionStore } = require('./storage');
+const isBlankAccount = (username, secret) => !username && !secret;
+const isValidAccount = (username, secret) => [Boolean(username), username.length <= 100, secret.length >= 12, Buffer.byteLength(secret, 'utf8') <= 72].every(Boolean);
 const accountConfig = (role) => {
   const prefix = `DESKFLOW_${role.toUpperCase()}`;
   const username = (process.env[`${prefix}_USERNAME`] || '').trim().toLowerCase();
   const secret = process.env[`${prefix}_PASSWORD`] || '';
-  if (!username && !secret) return null;
-  if (!username || username.length > 100 || secret.length < 12 || Buffer.byteLength(secret, 'utf8') > 72) throw new Error('Invalid initial account configuration');
+  if (isBlankAccount(username, secret)) return null;
+  if (!isValidAccount(username, secret)) throw new Error('Invalid initial account configuration');
   return { username, secret, role };
 };
 const provisionAccount = async (repository, account) => {
