@@ -105,6 +105,11 @@ function createApp({ repository, sessionStore, sessionSecret, production = false
 }
 if (require.main === module) {
   const { start } = require('./src/start');
-  start(createApp).catch((error) => { console.error('Startup failed. Check storage permissions and environment configuration:', error.name); process.exitCode = 1; });
+  start(createApp).catch((error) => {
+    const safeMessages = ['SESSION_SECRET must contain at least 32 characters', 'Initial account usernames must have distinct roles', 'Invalid initial employee account configuration: use a username and a password of at least 12 characters and at most 72 UTF-8 bytes', 'Invalid initial admin account configuration: use a username and a password of at least 12 characters and at most 72 UTF-8 bytes'];
+    const message = safeMessages.includes(error.message) ? error.message : 'Check storage permissions and environment configuration.';
+    process.stderr.write(`Startup failed: ${message}\n`);
+    process.exitCode = 1;
+  });
 }
 module.exports = { createApp };

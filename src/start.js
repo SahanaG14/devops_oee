@@ -9,7 +9,7 @@ const accountConfig = (role) => {
   const username = (process.env[`${prefix}_USERNAME`] || '').trim().toLowerCase();
   const secret = process.env[`${prefix}_PASSWORD`] || '';
   if (isBlankAccount(username, secret)) return null;
-  if (!isValidAccount(username, secret)) throw new Error('Invalid initial account configuration');
+  if (!isValidAccount(username, secret)) throw new Error(`Invalid initial ${role} account configuration: use a username and a password of at least 12 characters and at most 72 UTF-8 bytes`);
   return { username, secret, role };
 };
 const provisionAccount = async (repository, account) => {
